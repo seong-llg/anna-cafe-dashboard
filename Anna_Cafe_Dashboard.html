@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Anna's Cafe — Net Terminal Income Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#181b22; --panel2:#1f232c; --line:#2a2f3a;
+    --text:#e8ecf3; --muted:#98a2b3; --accent:#f5a623; --accent2:#38bdf8;
+    --green:#34d399; --red:#f87171; --purple:#a78bfa;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);color:var(--text);}
+  .wrap{max-width:1280px;margin:0 auto;padding:24px;}
+  header h1{margin:0 0 2px;font-size:22px;letter-spacing:.2px;}
+  header p{margin:0;color:var(--muted);font-size:13px;}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0;}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;}
+  .kpi .label{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.6px;}
+  .kpi .val{font-size:20px;font-weight:600;margin-top:6px;}
+  .grid{display:grid;grid-template-columns:340px 1fr;gap:20px;align-items:start;}
+  .list{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;
+    max-height:680px;overflow-y:auto;}
+  .list h2{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:8px 8px 10px;}
+  .loc{padding:10px 12px;border-radius:9px;cursor:pointer;border:1px solid transparent;margin-bottom:4px;
+    transition:background .12s,border-color .12s;}
+  .loc:hover{background:var(--panel2);}
+  .loc.active{background:var(--panel2);border-color:var(--accent);}
+  .loc .n{font-size:13.5px;font-weight:600;}
+  .loc .sub{display:flex;justify-content:space-between;margin-top:4px;font-size:11.5px;color:var(--muted);}
+  .loc .sub .amt{color:var(--text);font-weight:600;}
+  .chartcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;}
+  .chead{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:6px;}
+  .chead .t{font-size:17px;font-weight:600;}
+  .chead .lic{color:var(--muted);font-size:12px;margin-top:2px;}
+  .toggle{display:flex;gap:0;border:1px solid var(--line);border-radius:9px;overflow:hidden;}
+  .toggle button{background:transparent;color:var(--muted);border:none;padding:8px 14px;font-size:12.5px;
+    cursor:pointer;font-weight:600;transition:background .12s,color .12s;}
+  .toggle button.on{background:var(--accent);color:#1a1207;}
+  .stat-row{display:flex;gap:22px;margin:14px 0 18px;flex-wrap:wrap;}
+  .stat .l{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px;}
+  .stat .v{font-size:16px;font-weight:600;margin-top:3px;}
+  .stat .v.up{color:var(--green);} .stat .v.down{color:var(--red);}
+  .canvas-box{position:relative;height:400px;}
+  .hint{color:var(--muted);font-size:12px;margin-top:10px;}
+  ::-webkit-scrollbar{width:9px}
+  ::-webkit-scrollbar-thumb{background:#2a2f3a;border-radius:9px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.list{max-height:280px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Anna's Cafe — Monthly Net Terminal Income</h1>
+    <p>Portfolio dashboard · Jan 2024 – Jun 2026 · Click a location, then switch between Monthly trend and Year-over-year</p>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid">
+    <div class="list">
+      <h2>Locations (14)</h2>
+      <div id="locList"></div>
+    </div>
+    <div class="chartcard">
+      <div class="chead">
+        <div>
+          <div class="t" id="chTitle">—</div>
+          <div class="lic" id="chLic"></div>
+        </div>
+        <div class="toggle">
+          <button id="btnMonthly" class="on" onclick="setMode('monthly')">Monthly trend</button>
+          <button id="btnYoY" onclick="setMode('yoy')">Year-over-year (Jan–Jun)</button>
+        </div>
+      </div>
+      <div class="stat-row" id="chStats"></div>
+      <div class="canvas-box"><canvas id="chart"></canvas></div>
+      <div class="hint" id="hint">Tip: select any location on the left to update this graph.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DATA = {"months": ["202401", "202402", "202403", "202404", "202405", "202406", "202407", "202408", "202409", "202410", "202411", "202412", "202501", "202502", "202503", "202504", "202505", "202506", "202507", "202508", "202509", "202510", "202511", "202512", "202601", "202602", "202603", "202604", "202605", "202606"], "locations": [{"name": "Anna's Cafe LLC - Belvidere", "license": "160701745", "values": [37757.31, 19492.82, 43620.54, 29885.68, 41823.23, 26626.2, 37098.88, 43230.31, 26296.24, 42406.17, 38595.66, 49099.63, 40419.35, 38494.57, 42702.59, 21957.64, 32628.63, 30863.28, 40646.78, 40143.34, 27225.97, 28908.46, 36607.23, 34272.65, 35157.65, 39346.07, 36686.94, 41017.19, 27017.52, 41420.07]}, {"name": "Anna's Cafe LLC - Cicero", "license": "140703121", "values": [67718.75, 99573.11, 106966.97, 73311.1, 77953.8, 71092.3, 97181.96, 85019.45, 73622.44, 99436.33, 79171.79, 95480.54, 59033.75, 72168.64, 76057.67, 91541.01, 92337.95, 64232.02, 64179.75, 75385.02, 42858.42, 58105.93, 50943.91, 58947.28, 58741.47, 79876.62, 66534.51, 59825.18, 64247.69, 60481.81]}, {"name": "Anna's Cafe LLC-Elmwood Park", "license": "210701885", "values": [41618.94, 51323.49, 55002.16, 33555.26, 44397.51, 30271.86, 51050.41, 49688.44, 52948.01, 31154.89, 39989.71, 32139.18, 38557.2, 34411.44, 58458.55, 52303.5, 58114.97, 38406.06, 61177.14, 78332.99, 53916.66, 55258.73, 49065.71, 69690.58, 54405.55, 45810.1, 70830.88, 72938.86, 75505.12, 69281.65]}, {"name": "ANNA'S CAFE LLC - HOFFMAN ESTATES", "license": "140703654", "values": [70153.99, 80461.01, 42819.25, 45819.4, 57590.46, 38370.1, 48398.39, 54079.16, 67914.36, 68643.46, 46497.37, 35915.77, 55645.77, 44458.79, 46138.37, 44957.89, 31934.16, 81231.45, 52167.82, 72410.17, 51791.51, 52873.22, 36066.63, 40871.02, 35865.65, 38381.19, 34072.06, 23980.81, 6593.7, 26936.16]}, {"name": "Anna's Cafe LLC - North Riverside", "license": "150703494", "values": [59716.82, 58936.22, 63166.91, 46135.82, 51140.36, 59443.44, 42619.4, 54074.29, 54915.52, 48262.35, 48134.19, 55947.53, 49703.06, 46634.59, 57139.04, 70252.8, 58210.61, 55703.62, 32115.02, 46197.39, 52725.43, 47408.86, 51410.8, 51128.88, 52019.47, 43666.75, 43250.22, 24727.08, 49814.16, 44243.99]}, {"name": "ANNA'S CAFE LLC - NORTHLAKE", "license": "150700125", "values": [49659.6, 45772.4, 41298.98, 50067.01, 46321.41, 52796.11, 34246.15, 48696.36, 36104.61, 51579.36, 48811.78, 39403.43, 41856.19, 31853.35, 49393.4, 46229.1, 46809.18, 49351.69, 42121.35, 58121.8, 39796.19, 39168.85, 25707.5, 45195.43, 44994.59, 44884.66, 43046.92, 44198.7, 38793.31, 33348.7]}, {"name": "Anna's Cafe LLC - Cicero 2", "license": "220700108", "values": [12244.66, 14580.01, 54308.74, 35684.81, 31730.72, 29992.94, 43139.3, 32735.06, 28288.43, 35898.2, 36726.11, 24534.99, 32130.09, 37668.57, 33030.64, 43722.88, 37721.32, 36644.6, 42690.82, 36185.85, 44826.95, 41693.76, 39045.61, 38772.29, 42036.72, 25844.77, 31562.85, 46821.86, 36142.4, 28622.91]}, {"name": "Anna's Cafe LLC - River Grove", "license": "220700641", "values": [39738.64, 47728.89, 42156.69, 30313.02, 37655.96, 33763.7, 40508.18, 50283.81, 39969.64, 42445.7, 36947.47, 47249.82, 22710.33, 41028.33, 40493.04, 52945.21, 36108.02, 42235.02, 34040.66, 37295.38, 55294.85, 51747.01, 34570.14, 37316.81, 25294.1, 49644.24, 48482.83, 50391.22, 47354.41, 33740.58]}, {"name": "Anna's Cafe LLC - Roscoe", "license": "210702050", "values": [64294.47, 57317.94, 58089.27, 85691.75, 57316.77, 60461.06, 28852.84, 70881.23, 46944.65, 57525.38, 51374.03, 41073.06, 35781.16, 56073.22, 70376.55, 59298.01, 67387.4, 51505.72, 64248.45, 51348.12, 46268.31, 78277.85, 81652.66, 61553.07, 50407.7, 62366.77, 63942.0, 76533.31, 53219.61, 50353.29]}, {"name": "Anna's Cafe - Diamond LLC", "license": "230701941", "values": [33507.56, 31449.76, 44771.65, 28958.03, 33866.44, 45968.66, 33654.28, 55301.56, 45985.62, 41444.94, 38082.17, 43970.98, 39164.46, 31068.77, 40045.41, 47055.84, 47084.19, 43114.47, 53533.25, 55157.87, 23428.96, 40104.9, 54388.69, 36606.29, 40113.71, 59094.64, 59430.43, 37492.24, 43222.44, 34250.61]}, {"name": "Anna's Cafe - Hoffman LLC", "license": "230702608", "values": [0.0, 7877.79, 56232.95, 62628.74, 46875.27, 46328.65, 25236.96, 65300.59, 25849.08, 43749.56, 31272.05, 41801.97, 50199.37, 56763.84, 41903.65, 44725.53, 60039.92, 46823.64, 59747.0, 35590.77, 52704.14, 28867.2, 47462.54, 38007.66, 49197.16, 54290.53, 40791.23, 45811.77, 43632.5, 50061.29]}, {"name": "Anna's Cafe - Midlothian LLC", "license": "230702201", "values": [0.0, -286.1, 18305.76, 15829.14, 20016.64, 7689.06, 11511.79, 19775.2, 18659.05, 36317.7, 24671.62, 19850.1, 21404.65, 19251.75, 25854.54, 22232.63, 26721.14, 22588.97, 25345.87, 32582.6, 10254.22, 38116.32, 21292.83, 20639.6, 21245.81, 31618.72, 33832.24, 22555.56, 32617.95, 23975.92]}, {"name": "Anna's Cafe - Braidwood LLC", "license": "240700148", "values": [0.0, 0.0, 0.0, 0.0, 21560.56, 22777.66, 16546.19, 31554.03, 27678.17, 32487.64, 38629.85, 24010.93, 29287.25, 27640.16, 40872.11, 40919.95, 3324.68, 23092.43, 16748.47, 29350.48, 30303.89, 26550.97, 33259.61, 24039.59, 30575.4, 16580.34, 23241.57, 24019.89, 40029.57, 19998.15]}, {"name": "Anna's Cafe LLC - Roscoe", "license": "230700118", "values": [0.0, 0.0, 0.0, 0.0, 59.92, 76.53, 2.0, 15337.46, 20293.98, 17390.82, 21530.44, 17627.93, 16359.38, 12773.35, 28065.52, 16348.72, 31699.77, 21262.99, 10366.08, 24544.83, 15950.32, 25419.4, 29786.73, 20575.6, 16883.59, 31587.76, 29849.97, 26240.53, 29641.24, 23285.02]}]};
+
+const MN = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const fmtMonth = m => MN[parseInt(m.slice(4,6))-1]+" "+m.slice(2,4);
+const labels = DATA.months.map(fmtMonth);
+const N = DATA.months.length;
+const usd = v => "$"+Math.round(v).toLocaleString();
+const usd2 = v => "$"+v.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const compact = v => { // e.g. $40.4k , $-286
+  const a=Math.abs(v);
+  if(a>=1000) return "$"+(v/1000).toFixed(1)+"k";
+  return "$"+Math.round(v);
+};
+
+// Year -> indices for Jan..Jun
+const YEARS = [
+  {year:2024, color:'#38bdf8', idx:[0,1,2,3,4,5]},
+  {year:2025, color:'#a78bfa', idx:[12,13,14,15,16,17]},
+  {year:2026, color:'#f5a623', idx:[24,25,26,27,28,29]},
+];
+const JANJUN = ["Jan","Feb","Mar","Apr","May","Jun"];
+
+// ---- value labels on each point (custom plugin) ----
+const pointLabels = {
+  id:'pointLabels',
+  afterDatasetsDraw(chart){
+    const {ctx}=chart;
+    ctx.save();
+    ctx.font='600 10px -apple-system,Segoe UI,sans-serif';
+    ctx.textAlign='center';
+    chart.data.datasets.forEach((ds,di)=>{
+      const meta=chart.getDatasetMeta(di);
+      if(meta.hidden) return;
+      meta.data.forEach((pt,i)=>{
+        const v=ds.data[i];
+        if(v===null||v===undefined) return;
+        ctx.fillStyle = ds.borderColor || '#e8ecf3';
+        ctx.fillText(fullLabelMode ? usd(v) : compact(v), pt.x, pt.y-8);
+      });
+    });
+    ctx.restore();
+  }
+};
+
+// ---- portfolio KPIs ----
+const portfolioMonthly = DATA.months.map((_,i)=>DATA.locations.reduce((s,l)=>s+l.values[i],0));
+const grandTotal = portfolioMonthly.reduce((a,b)=>a+b,0);
+const lastMonthTotal = portfolioMonthly[N-1];
+const kpis = [
+  ["Total (all locations)", usd(grandTotal)],
+  ["Latest month total", usd(lastMonthTotal)],
+  ["Latest month", labels[N-1]],
+  ["Locations tracked", DATA.locations.length.toString()],
+];
+document.getElementById('kpis').innerHTML = kpis.map(k=>
+  `<div class="kpi"><div class="label">${k[0]}</div><div class="val">${k[1]}</div></div>`).join('');
+
+// ---- location list ----
+const listEl = document.getElementById('locList');
+DATA.locations.forEach((l,idx)=>{
+  const total = l.values.reduce((a,b)=>a+b,0);
+  const div = document.createElement('div');
+  div.className='loc'; div.dataset.idx=idx;
+  div.innerHTML = `<div class="n">${l.name}</div>
+    <div class="sub"><span>#${l.license}</span><span class="amt">${usd(total)}</span></div>`;
+  div.onclick = ()=>select(idx);
+  listEl.appendChild(div);
+});
+
+// ---- chart state ----
+let chart, curIdx=0, mode='monthly', fullLabelMode=false;
+const accent = '#f5a623';
+
+function setMode(m){
+  mode=m;
+  document.getElementById('btnMonthly').classList.toggle('on', m==='monthly');
+  document.getElementById('btnYoY').classList.toggle('on', m==='yoy');
+  render();
+}
+
+function select(idx){
+  curIdx=idx;
+  document.querySelectorAll('.loc').forEach(e=>e.classList.toggle('active', e.dataset.idx==idx));
+  render();
+}
+
+function render(){
+  const l = DATA.locations[curIdx];
+  document.getElementById('chTitle').textContent = l.name;
+  document.getElementById('chLic').textContent = "License #"+l.license;
+  if(mode==='monthly') renderMonthly(l); else renderYoY(l);
+}
+
+function renderMonthly(l){
+  const vals=l.values, total=vals.reduce((a,b)=>a+b,0);
+  const active=vals.filter(v=>v!==0), avg=active.length?total/active.length:0;
+  const max=Math.max(...vals), min=Math.min(...vals);
+  document.getElementById('chStats').innerHTML=[
+    ["Total",usd(total)],["Avg / active month",usd(avg)],
+    ["Best",usd(max)+" ("+labels[vals.indexOf(max)]+")"],
+    ["Lowest",usd(min)+" ("+labels[vals.indexOf(min)]+")"],
+    ["Latest",usd(vals[N-1])],
+  ].map(s=>`<div class="stat"><div class="l">${s[0]}</div><div class="v">${s[1]}</div></div>`).join('');
+  document.getElementById('hint').textContent="Monthly net terminal income, Jan 2024 – Jun 2026.";
+
+  drawChart({
+    labels,
+    datasets:[{
+      label:l.name, data:vals, borderColor:accent,
+      backgroundColor:'rgba(245,166,35,0.12)', borderWidth:2, tension:.3, fill:true,
+      pointRadius:3, pointHoverRadius:6, pointBackgroundColor:accent,
+    }],
+    xRotate:60
+  });
+}
+
+function renderYoY(l){
+  // One line, three points: sum of Jan–Jun for each year
+  const ytd = YEARS.map(y=>y.idx.reduce((s,i)=>s+l.values[i],0));
+  const datasets = [{
+    label:'Jan–Jun total',
+    data:ytd,
+    borderColor:accent, backgroundColor:'rgba(245,166,35,0.12)',
+    borderWidth:2.5, tension:.25, fill:true,
+    pointRadius:5, pointHoverRadius:8, pointBackgroundColor:accent,
+  }];
+  const pct = (a,b)=> b===0 ? null : ((a-b)/b*100);
+  const p25 = pct(ytd[1],ytd[0]), p26 = pct(ytd[2],ytd[1]);
+  const pctCell = (p)=> p===null ? '<span class="v">—</span>'
+      : `<span class="v ${p>=0?'up':'down'}">${p>=0?'+':''}${p.toFixed(1)}%</span>`;
+  document.getElementById('chStats').innerHTML=[
+    ["2024 (Jan–Jun)",`<span class="v">${usd(ytd[0])}</span>`],
+    ["2025 (Jan–Jun)",`<span class="v">${usd(ytd[1])}</span>`],
+    ["2026 (Jan–Jun)",`<span class="v">${usd(ytd[2])}</span>`],
+    ["'25 vs '24",pctCell(p25)],
+    ["'26 vs '25",pctCell(p26)],
+  ].map(s=>`<div class="stat"><div class="l">${s[0]}</div>${s[1]}</div>`).join('');
+  document.getElementById('hint').textContent="Sum of January–June net terminal income for each year.";
+
+  drawChart({labels:['2024','2025','2026'], datasets, xRotate:0, fullLabel:true});
+}
+
+function drawChart(cfg){
+  fullLabelMode = !!cfg.fullLabel;
+  if(chart) chart.destroy();
+  chart = new Chart(document.getElementById('chart'),{
+    type:'line',
+    data:{labels:cfg.labels, datasets:cfg.datasets},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      layout:{padding:{top:22}},
+      plugins:{
+        legend:{display:!!cfg.legend, labels:{color:'#e8ecf3',usePointStyle:true,boxWidth:8,font:{size:12}}},
+        tooltip:{callbacks:{label:c=>" "+c.dataset.label+": "+usd2(c.parsed.y)}}
+      },
+      scales:{
+        x:{grid:{color:'#232732'},ticks:{color:'#98a2b3',maxRotation:cfg.xRotate,minRotation:cfg.xRotate,font:{size:10}}},
+        y:{grid:{color:'#232732'},ticks:{color:'#98a2b3',callback:v=>"$"+(v/1000)+"k"},beginAtZero:true}
+      }
+    },
+    plugins:[pointLabels]
+  });
+}
+
+select(0);
+</script>
+</body>
+</html>
